@@ -1,0 +1,63 @@
+{
+  "entities": {
+    "Document": {
+      "title": "Document",
+      "description": "Represents a stored file or document in the EDMS.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "description": "The name of the document." },
+        "type": { "type": "string", "description": "File type/extension." },
+        "size": { "type": "number", "description": "Size in bytes." },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Category tags." },
+        "ownerId": { "type": "string", "description": "UID of the owner." },
+        "folderId": { "type": "string", "description": "ID of the folder this document belongs to." },
+        "summary": { "type": "string", "description": "AI generated summary of the content." },
+        "downloadUrl": { "type": "string", "description": "URL to download the actual file." },
+        "storagePath": { "type": "string", "description": "Path in Firebase Storage." },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "type", "ownerId", "createdAt", "updatedAt"]
+    },
+    "Folder": {
+      "title": "Folder",
+      "description": "Represents a collection of documents.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "ownerId": { "type": "string" },
+        "parentId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "ownerId", "createdAt", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User specific metadata and permissions.",
+      "type": "object",
+      "properties": {
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["admin", "editor", "viewer"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "role", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/documents/{documentId}": {
+      "schema": "Document",
+      "description": "Collection of all documents in the system."
+    },
+    "/folders/{folderId}": {
+      "schema": "Folder",
+      "description": "Collection of document folders."
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profiles for identity and personalization."
+    }
+  }
+}

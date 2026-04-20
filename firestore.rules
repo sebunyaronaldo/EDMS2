@@ -1,0 +1,115 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Public connection test path
+    match /test/connection {
+      allow read: if true;
+    }
+
+    // --- Helper Functions ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function getUserData() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isEditor() {
+      return isSignedIn() && 
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['editor', 'admin']);
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // --- Entity Validations ---
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['name', 'type', 'ownerId', 'createdAt', 'updatedAt']) &&
+             data.keys().size() <= 12 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 256 &&
+             data.type is string && data.type.size() <= 10 &&
+             data.ownerId == request.auth.uid &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidFolder(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'createdAt', 'updatedAt']) &&
+             data.keys().size() <= 7 &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 256 &&
+             data.ownerId == request.auth.uid &&
+             data.createdAt == request.time &&
+             data.updatedAt == request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+             data.email is string && data.email.size() <= 256 &&
+             data.role == 'viewer' && // Users can only create themselves as viewers initially
+             data.createdAt == request.time;
+    }
+
+    // --- Rules ---
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      
+      allow create: if isOwner(userId) && isValidUserProfile(request.resource.data);
+      
+      allow update: if (isOwner(userId) && 
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['displayName', 'photoURL'])) ||
+                       (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role']));
+    }
+
+    match /folders/{folderId} {
+      allow read: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isEditor() && isValidFolder(request.resource.data);
+      allow update: if (isOwner(resource.data.ownerId) || isAdmin()) &&
+                       request.resource.data.ownerId == resource.data.ownerId &&
+                       request.resource.data.updatedAt == request.time &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'parentId', 'updatedAt']);
+      allow delete: if isOwner(resource.data.ownerId) || isAdmin();
+    }
+
+    match /documents/{documentId} {
+      allow get: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      
+      allow create: if isEditor() && isValidDocument(request.resource.data);
+      
+      allow update: if (isOwner(resource.data.ownerId) || isAdmin()) &&
+                       request.resource.data.ownerId == resource.data.ownerId &&
+                       request.resource.data.createdAt == resource.data.createdAt &&
+                       request.resource.data.updatedAt == request.time &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'tags', 'summary', 'folderId', 'updatedAt']) &&
+                       (request.resource.data.name is string && request.resource.data.name.size() > 0) &&
+                       (request.resource.data.tags is list && request.resource.data.tags.size() <= 20);
+
+      allow delete: if (isOwner(resource.data.ownerId) || isAdmin());
+    }
+  }
+}
